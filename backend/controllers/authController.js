@@ -58,6 +58,18 @@ const generateOTP = () => {
   return { otp, hashedOTP };
 };
 
+exports.checkEmail = async (req, res, next) => {
+  const email = typeof req.body?.email === "string" ? req.body.email.trim().toLowerCase() : "";
+  if (!email) return res.status(400).json({ message: "Email is required" });
+
+  try {
+    const user = await User.exists({ email });
+    return res.json({ exists: Boolean(user) });
+  } catch (error) {
+    return next(error);
+  }
+};
+
 // ─── REGISTER ────────────────────────────────────────────────────────────────
 exports.register = async (req, res) => {
   try {
@@ -199,6 +211,10 @@ exports.verifyEmailOTP = async (req, res) => {
     user.emailOTPExpires = null;
     await user.save();
 
+    if (req.body.mobile === true) {
+      res.set("Cache-Control", "no-store");
+      return res.json(await require("../services/mobileSessions").issue(user));
+    }
     res.json({ message: "Email verified successfully" });
   } catch (error) {
     console.error("Verify OTP Error:", error);
@@ -226,7 +242,7 @@ exports.login = async (req, res) => {
 
     if (!match) return res.status(400).json({ message: "Invalid credentials" });
 
-    if (req.issueMobileSession) {
+    if (req.issueMobileSession || req.body.mobile === true) {
       res.set("Cache-Control", "no-store");
       return res.json(await require("../services/mobileSessions").issue(user));
     }

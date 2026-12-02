@@ -128,6 +128,7 @@ cron.schedule("30 2 * * *", () => {
 
 app.use("/uploads", express.static(path.join(__dirname, "uploads")));
 
+app.use("/api/auth",         require("./routes/emailAuth.routes"));
 app.use("/api/auth",         userAuthRoutes);
 app.use("/api/admin/auth",   adminAuthRoutes);
 app.use("/api/movies",       require("./routes/publicMovieRoutes"));

@@ -6,6 +6,7 @@ const {
   verifyAdminOTP,
   resendAdminOTP,
   refreshAdminToken,
+  recordAdminActivity,
   adminLogout,
   changeAdminPassword,
   forgotAdminPassword,
@@ -36,6 +37,7 @@ router.post("/resend-otp", resendLimiter, resendAdminOTP);
 // Sliding session: called by the axios interceptor whenever an admin
 // request comes back 401, same pattern as the user-facing auth flow.
 router.post("/refresh-token", refreshAdminToken);
+router.post("/activity", authMiddleware, recordAdminActivity);
 
 router.post("/logout", adminLogout);
 

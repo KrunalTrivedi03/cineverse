@@ -3,6 +3,8 @@ const AdminLoginLog = require("../models/AdminLoginLog");
 const bcrypt = require("bcrypt");
 const crypto = require("crypto");
 const jwt = require("jsonwebtoken");
+const { randomUUID } = require("node:crypto");
+const { adminActivityCutoff } = require("../utils/adminSession");
 
 const buildEmailTemplate = require("../utils/emailTemplateBuilder");
 const { sendEmail } = require("../services/emailService");
@@ -266,6 +268,8 @@ exports.verifyAdminOTP = async (req, res) => {
     admin.lockUntil = null;
 
     const permissions = admin.role.permissions.map((p) => p.name);
+    admin.adminSessionId = randomUUID();
+    admin.adminLastActiveAt = new Date();
     const accessToken = generateAdminAccessToken(admin, permissions);
     const refreshToken = generateAdminRefreshToken(admin);
     admin.adminRefreshToken = refreshToken;
@@ -371,9 +375,20 @@ exports.refreshAdminToken = async (req, res) => {
       populate: { path: "permissions" },
     });
 
-    if (!admin || admin.role?.name !== "admin" || admin.adminRefreshToken !== token) {
+    if (!admin || admin.role?.name !== "admin" || !decoded.adminSessionId || admin.adminRefreshToken !== token) {
       res.clearCookie(ADMIN_REFRESH_COOKIE_NAME, adminRefreshCookieOptions());
       return res.status(401).json({ message: "Refresh token invalid or expired" });
+    }
+
+    const now = new Date();
+    const session = await User.updateOne({
+      _id: admin._id,
+      adminSessionId: decoded.adminSessionId,
+      adminRefreshToken: token,
+      adminLastActiveAt: { $gt: adminActivityCutoff(+now) },
+    }, { $max: { adminLastActiveAt: now } });
+    if (!session.matchedCount) {
+      return res.status(401).json({ code: "ADMIN_SESSION_EXPIRED", message: "Admin session expired. Sign in again." });
     }
 
     const permissions = admin.role.permissions.map((p) => p.name);
@@ -388,23 +403,51 @@ exports.refreshAdminToken = async (req, res) => {
   }
 };
 
+exports.recordAdminActivity = async (req, res, next) => {
+  try {
+    const { id, role, permissions, adminSessionId } = req.user;
+    if (role !== "admin" || !adminSessionId) {
+      return res.status(401).json({ code: "ADMIN_SESSION_EXPIRED", message: "Admin session expired. Sign in again." });
+    }
+    const now = new Date();
+    const result = await User.updateOne({
+      _id: id,
+      adminSessionId,
+      adminRefreshToken: { $type: "string" },
+      adminLastActiveAt: { $gt: adminActivityCutoff(+now) },
+    }, { $max: { adminLastActiveAt: now } });
+    if (!result.matchedCount) {
+      return res.status(401).json({ code: "ADMIN_SESSION_EXPIRED", message: "Admin session expired. Sign in again." });
+    }
+    res.json({ accessToken: generateAdminAccessToken({ _id: id, adminSessionId }, permissions) });
+  } catch (error) {
+    next(error);
+  }
+};
+
 // ─── Logout ──────────────────────────────────────────────────────────────
 exports.adminLogout = async (req, res) => {
   const { ip, userAgent } = requestMeta(req);
   try {
     const token = req.cookies?.[ADMIN_REFRESH_COOKIE_NAME];
-    if (token) {
-      try {
-        const decoded = jwt.verify(token, process.env.REFRESH_SECRET);
-        const admin = await User.findById(decoded.id);
-        if (admin) {
-          admin.adminRefreshToken = null;
-          await admin.save();
-          logAttempt({ email: admin.email, admin: admin._id, action: "logout", ip, userAgent });
+    const accessToken = req.headers.authorization?.match(/^Bearer (\S+)$/)?.[1];
+    let sessionFilter;
+    try {
+      if (accessToken) {
+        const decoded = jwt.verify(accessToken, process.env.JWT_SECRET);
+        if (decoded.purpose === "admin_access" && decoded.adminSessionId) {
+          sessionFilter = { _id: decoded.id, adminSessionId: decoded.adminSessionId };
         }
-      } catch {
-        // Token already invalid/expired — nothing to clean up server-side.
+      } else if (token) {
+        const decoded = jwt.verify(token, process.env.REFRESH_SECRET);
+        if (decoded.purpose === "admin_refresh") sessionFilter = { _id: decoded.id, adminRefreshToken: token };
       }
+    } catch {
+      // Invalid tokens cannot identify a session to revoke.
+    }
+    if (sessionFilter) {
+      const admin = await User.findOneAndUpdate(sessionFilter, { $set: { adminRefreshToken: null } });
+      if (admin) logAttempt({ email: admin.email, admin: admin._id, action: "logout", ip, userAgent });
     }
     res.clearCookie(ADMIN_REFRESH_COOKIE_NAME, adminRefreshCookieOptions());
     res.json({ message: "Logged out" });

@@ -55,10 +55,14 @@ const UserSchema = new mongoose.Schema(
       default: null 
     },
 
+    passwordResetOTP: String,
+    passwordResetExpires: Date,
+
     emailOTP: {
       type:    String,
       default: null,
     },
+    emailOTPAttempts: { type: Number, default: 0 },
     emailOTPExpires: {
       type:    Date,
       default: null,
@@ -106,6 +110,8 @@ const UserSchema = new mongoose.Schema(
       type:    String,
       default: null,
     },
+    adminSessionId: String,
+    adminLastActiveAt: Date,
     // Separate from adminOTP above so a password-reset request can't
     // collide with (or be used to bypass) an in-progress login 2FA step.
     adminResetOTP: {

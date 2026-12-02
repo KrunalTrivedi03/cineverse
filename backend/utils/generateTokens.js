@@ -35,7 +35,7 @@ exports.generateAdminTempToken = (user) => {
 
 exports.generateAdminAccessToken = (user, permissions = []) => {
   return jwt.sign(
-    { id: user._id, role: "admin", permissions, purpose: "admin_access" },
+    { id: user._id, role: "admin", permissions, purpose: "admin_access", adminSessionId: user.adminSessionId },
     process.env.JWT_SECRET,
     { expiresIn: "15m" }
   );
@@ -43,7 +43,7 @@ exports.generateAdminAccessToken = (user, permissions = []) => {
 
 exports.generateAdminRefreshToken = (user) => {
   return jwt.sign(
-    { id: user._id, purpose: "admin_refresh" },
+    { id: user._id, purpose: "admin_refresh", adminSessionId: user.adminSessionId },
     process.env.REFRESH_SECRET,
     { expiresIn: "7d" }
   );

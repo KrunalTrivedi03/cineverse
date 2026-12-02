@@ -1,0 +1,58 @@
+{
+  "expo": {
+    "name": "NOW",
+    "slug": "now-mobile",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/images/now-icon.png",
+    "scheme": "now-mobile",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "icon": "./assets/images/now-icon.png",
+      "bundleIdentifier": "com.nowentertainment.mobile",
+      "infoPlist": {
+        "LSApplicationQueriesSchemes": [
+          "tez",
+          "phonepe",
+          "paytmmp"
+        ]
+      }
+    },
+    "android": {
+      "predictiveBackGestureEnabled": false,
+      "package": "com.nowentertainment.mobile"
+    },
+    "web": {
+      "output": "server",
+      "favicon": "./assets/images/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#F6F5FA",
+          "image": "./assets/images/now-icon.png",
+          "imageWidth": 84,
+          "dark": {
+            "backgroundColor": "#0B0B10",
+            "image": "./assets/images/now-icon.png"
+          }
+        }
+      ],
+      "expo-secure-store",
+      "expo-sharing",
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "Allow NOW to find your city."
+        }
+      ],
+      "expo-notifications"
+    ],
+    "experiments": {
+      "typedRoutes": true,
+      "reactCompiler": true
+    }
+  }
+}
